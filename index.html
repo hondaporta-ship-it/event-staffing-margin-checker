@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123f46">
+  <meta name="description" content="イベントの人員数、請求額、人件費から売上と粗利をすばやく試算します。入力はこの端末内に保存されます。">
+  <title>イベント人員・粗利シミュレーター</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #183238;
+      --muted: #667a7d;
+      --line: #dce7e4;
+      --paper: #ffffff;
+      --wash: #f2f7f5;
+      --teal: #176c68;
+      --teal-dark: #123f46;
+      --mint: #dff1e8;
+      --orange: #b5602d;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
+      font-synthesis: none;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--wash); color: var(--ink); }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    .topbar { background: var(--teal-dark); color: white; padding: 22px 24px 24px; }
+    .top-inner, main { width: min(1120px, calc(100% - 32px)); margin: 0 auto; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: #dff1e8; color: var(--teal-dark); font-weight: 900; }
+    .brand h1 { margin: 0; font-size: 18px; letter-spacing: .02em; }
+    .brand p { margin: 4px 0 0; color: #c5d9d7; font-size: 12px; letter-spacing: .12em; }
+    main { padding: 24px 0 44px; }
+    .intro { display: flex; align-items: end; justify-content: space-between; gap: 18px; margin: 0 0 18px; }
+    .intro h2 { margin: 0 0 6px; font-size: clamp(21px, 3vw, 27px); }
+    .intro p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.7; }
+    .local-tag { flex: 0 0 auto; border: 1px solid #c5ddd3; border-radius: 999px; padding: 8px 12px; background: #f8fffb; color: #29655b; font-size: 12px; }
+    .panel { border: 1px solid var(--line); border-radius: 16px; background: var(--paper); box-shadow: 0 8px 24px #18323808; }
+    .event-panel { padding: 18px 20px; margin-bottom: 16px; }
+    .event-fields { display: grid; grid-template-columns: minmax(220px, 2fr) 1fr 1fr minmax(190px, 1.3fr); align-items: end; gap: 14px; }
+    .field label, .role-head { display: block; color: var(--muted); font-size: 12px; font-weight: 700; margin-bottom: 7px; }
+    input { min-width: 0; width: 100%; border: 1px solid #cddbd7; border-radius: 9px; background: #fff; color: var(--ink); padding: 10px 11px; outline: none; }
+    input:focus { border-color: var(--teal); box-shadow: 0 0 0 3px #176c6818; }
+    input[type="number"] { text-align: right; }
+    .days-hint { color: var(--muted); font-size: 12px; min-height: 16px; margin-top: 5px; }
+    .section-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 18px 20px 13px; }
+    .section-head h3 { margin: 0; font-size: 16px; }
+    .section-head p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+    .table-wrap { overflow-x: auto; padding: 0 14px; }
+    table { width: 100%; min-width: 830px; border-collapse: separate; border-spacing: 0; }
+    th { padding: 10px 7px; color: var(--muted); font-size: 11px; text-align: left; font-weight: 700; white-space: nowrap; }
+    th.num, td.num { text-align: right; }
+    td { border-top: 1px solid #edf2f0; padding: 9px 6px; vertical-align: middle; }
+    td input { padding: 9px 8px; border-radius: 8px; }
+    td.role input { min-width: 125px; }
+    td.count input { width: 82px; margin-left: auto; }
+    td.yen input { width: 112px; margin-left: auto; }
+    .row-total { min-width: 92px; font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
+    .remove-row { width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: #8b9a98; font-size: 18px; }
+    .remove-row:hover { background: #fff0ec; color: #a53f2c; }
+    .below-table { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 20px 18px; }
+    .below-table p { margin: 0; color: var(--muted); font-size: 12px; }
+    .secondary, .primary { border-radius: 9px; padding: 10px 14px; font-weight: 700; }
+    .secondary { border: 1px solid #c6d8d3; background: #fff; color: var(--teal-dark); }
+    .secondary:hover { background: #f2f9f6; }
+    .primary { border: 1px solid var(--teal); background: var(--teal); color: #fff; }
+    .primary:hover { background: #0f5955; }
+    .expense-panel { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin: 16px 0; padding: 16px 20px; }
+    .expense-panel strong { display: block; font-size: 14px; }
+    .expense-panel small { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
+    .expense-field { display: flex; align-items: center; gap: 8px; width: 220px; }
+    .expense-field span { color: var(--muted); }
+    .summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .metric { padding: 16px 18px; }
+    .metric dt { color: var(--muted); font-size: 12px; font-weight: 700; }
+    .metric dd { margin: 9px 0 0; font-size: clamp(19px, 3vw, 25px); font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+    .metric.profit { border-color: #b8ddcb; background: #f5fcf8; }
+    .metric.profit dd { color: #176c53; }
+    .metric.negative dd { color: #b44e34; }
+    .summary-foot { display: flex; justify-content: space-between; gap: 12px; padding: 11px 3px 0; color: var(--muted); font-size: 12px; }
+    .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; margin-top: 20px; }
+    .notice { margin-top: 18px; border-left: 3px solid #a9cfc0; padding: 10px 13px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+    #toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 20px); padding: 10px 15px; border-radius: 10px; background: #163f42; color: white; opacity: 0; pointer-events: none; transition: .2s ease; box-shadow: 0 8px 28px #0002; font-size: 13px; }
+    #toast.show { opacity: 1; transform: translate(-50%, 0); }
+    @media (max-width: 800px) {
+      .event-fields { grid-template-columns: 1fr 1fr; }
+      .event-fields .field:first-child, .event-fields .field:last-child { grid-column: span 2; }
+    }
+    @media (max-width: 560px) {
+      .topbar { padding: 17px 0; }
+      .top-inner, main { width: min(100% - 22px, 1120px); }
+      main { padding-top: 18px; }
+      .intro { align-items: start; flex-direction: column; gap: 10px; }
+      .event-panel { padding: 15px; }
+      .event-fields { gap: 11px; }
+      .section-head { padding: 15px 14px 10px; }
+      .table-wrap { padding: 0 8px; }
+      .below-table { align-items: start; flex-direction: column; padding: 12px 14px 15px; }
+      .expense-panel { align-items: start; flex-direction: column; padding: 15px; }
+      .expense-field { width: 100%; }
+      .summary-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+      .metric { padding: 13px; }
+      .metric dd { font-size: 20px; }
+      .summary-foot { flex-direction: column; gap: 4px; }
+      .actions { justify-content: stretch; }
+      .actions button { flex: 1; }
+    }
+    @media print {
+      body { background: white; }
+      .topbar { padding: 12px 0; print-color-adjust: exact; }
+      main { width: 100%; padding: 14px 0; }
+      .local-tag, .actions, .below-table button, .remove-row, #toast { display: none !important; }
+      .panel { box-shadow: none; break-inside: avoid; }
+      input { border-color: transparent; padding-left: 0; padding-right: 0; }
+      .table-wrap { overflow: visible; }
+      table { min-width: 0; }
+      th { font-size: 9px; }
+      td { padding: 6px 3px; }
+      td.count input, td.yen input { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-inner brand">
+      <div class="brand-mark" aria-hidden="true">E</div>
+      <div>
+        <h1>イベント人員・粗利シミュレーター</h1>
+        <p>EVENT STAFFING &amp; MARGIN</p>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="page-title">
+      <div>
+        <h2 id="page-title">イベントの人員と収支を、すばやく試算。</h2>
+        <p>役割ごとの人数・稼働日数・単価を入れると、売上と粗利を自動で計算します。</p>
+      </div>
+      <span class="local-tag">🔒 入力内容はこの端末内に保存</span>
+    </section>
+
+    <section class="panel event-panel" aria-label="イベント情報">
+      <div class="event-fields">
+        <div class="field">
+          <label for="eventName">イベント名</label>
+          <input id="eventName" autocomplete="off" maxlength="80">
+        </div>
+        <div class="field">
+          <label for="startDate">開始日</label>
+          <input id="startDate" type="date">
+        </div>
+        <div class="field">
+          <label for="endDate">終了日</label>
+          <input id="endDate" type="date">
+        </div>
+        <div class="field">
+          <label>開催日数</label>
+          <div id="eventDays" class="days-hint" aria-live="polite">日付を選ぶと表示します</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="roles-title">
+      <div class="section-head">
+        <div>
+          <h3 id="roles-title">役割ごとの人員・単価</h3>
+          <p>単価は1人1日あたり。稼働日数は役割ごとに変えられます。</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>役割</th><th class="num">人数 / 日</th><th class="num">稼働日数</th>
+              <th class="num">請求単価</th><th class="num">人件費</th><th class="num">交通費</th>
+              <th class="num">売上</th><th class="num">経費</th><th aria-label="行操作"></th>
+            </tr>
+          </thead>
+          <tbody id="roleRows"></tbody>
+        </table>
+      </div>
+      <div class="below-table">
+        <button id="addRow" class="secondary" type="button">＋ 役割を追加</button>
+        <p>請求単価・人件費・交通費を入力すると、役割ごとの売上と経費を集計します。</p>
+      </div>
+    </section>
+
+    <section class="panel expense-panel" aria-label="その他経費">
+      <div>
+        <strong>その他の経費</strong>
+        <small>会場備品・車両費など、人員行に含めない経費を入力します。</small>
+      </div>
+      <label class="expense-field" for="otherCost"><span>¥</span><input id="otherCost" type="number" min="0" step="1000" inputmode="numeric" aria-label="その他の経費"></label>
+    </section>
+
+    <section aria-label="試算結果">
+      <dl class="summary-grid">
+        <div class="panel metric"><dt>売上見込み</dt><dd id="salesTotal">¥0</dd></div>
+        <div class="panel metric"><dt>経費見込み</dt><dd id="costTotal">¥0</dd></div>
+        <div class="panel metric profit" id="profitCard"><dt>粗利見込み</dt><dd id="profitTotal">¥0</dd></div>
+        <div class="panel metric"><dt>粗利率</dt><dd id="marginRate">0.0%</dd></div>
+      </dl>
+      <div class="summary-foot"><span id="personDays">延べ人員 0人日</span><span id="saveState">入力内容をこの端末に保存しています</span></div>
+    </section>
+
+    <div class="actions">
+      <button id="csvBtn" class="secondary" type="button">CSVを書き出す</button>
+      <button id="printBtn" class="secondary" type="button">印刷 / PDF保存</button>
+      <button id="sampleBtn" class="primary" type="button">サンプルに戻す</button>
+    </div>
+    <aside class="notice">
+      このアプリは概算用です。入力した情報はブラウザー内に保存され、外部には送信されません。計算結果は契約条件、税、保険料、端数処理などを含まないため、正式な見積りや請求の前に実際の条件をご確認ください。
+    </aside>
+  </main>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <template id="rowTemplate">
+    <tr>
+      <td class="role"><input data-key="role" maxlength="40" aria-label="役割名"></td>
+      <td class="count"><input data-key="people" type="number" min="0" step="1" inputmode="numeric" aria-label="人数 / 日"></td>
+      <td class="count"><input data-key="days" type="number" min="0" step="1" inputmode="numeric" aria-label="稼働日数"></td>
+      <td class="yen"><input data-key="bill" type="number" min="0" step="100" inputmode="numeric" aria-label="請求単価"></td>
+      <td class="yen"><input data-key="wage" type="number" min="0" step="100" inputmode="numeric" aria-label="人件費"></td>
+      <td class="yen"><input data-key="travel" type="number" min="0" step="100" inputmode="numeric" aria-label="交通費"></td>
+      <td class="num row-total" data-output="sales">¥0</td>
+      <td class="num row-total" data-output="cost">¥0</td>
+      <td><button class="remove-row" type="button" aria-label="この役割を削除" title="削除">×</button></td>
+    </tr>
+  </template>
+
+  <script>
+    (() => {
+      "use strict";
+      const STORAGE_KEY = "event-margin-checker-v1";
+      const yen = new Intl.NumberFormat("ja-JP", { style: "currency", currency: "JPY", maximumFractionDigits: 0 });
+      const rows = document.getElementById("roleRows");
+      const template = document.getElementById("rowTemplate");
+      const fields = ["eventName", "startDate", "endDate", "otherCost"];
+      const sample = {
+        eventName: "春の展示会（サンプル）",
+        startDate: "2026-04-11",
+        endDate: "2026-04-12",
+        otherCost: 18000,
+        roles: [
+          { role: "運営ディレクター", people: 1, days: 2, bill: 28000, wage: 18000, travel: 1200 },
+          { role: "受付スタッフ", people: 3, days: 2, bill: 17000, wage: 11000, travel: 1200 },
+          { role: "設営スタッフ", people: 2, days: 1, bill: 16000, wage: 10500, travel: 1200 }
+        ]
+      };
+      let toastTimer;
+
+      function number(input) {
+        const value = Number(input.value);
+        return Number.isFinite(value) && value > 0 ? value : 0;
+      }
+
+      function makeRow(data = {}) {
+        const tr = template.content.firstElementChild.cloneNode(true);
+        tr.querySelectorAll("[data-key]").forEach((input) => {
+          const key = input.dataset.key;
+          input.value = data[key] ?? (key === "role" ? "" : 0);
+          input.addEventListener("input", calculateAndSave);
+        });
+        tr.querySelector(".remove-row").addEventListener("click", () => {
+          tr.remove();
+          calculateAndSave();
+        });
+        rows.appendChild(tr);
+      }
+
+      function collect() {
+        return {
+          eventName: document.getElementById("eventName").value,
+          startDate: document.getElementById("startDate").value,
+          endDate: document.getElementById("endDate").value,
+          otherCost: number(document.getElementById("otherCost")),
+          roles: [...rows.querySelectorAll("tr")].map((tr) => {
+            const item = {};
+            tr.querySelectorAll("[data-key]").forEach((input) => {
+              item[input.dataset.key] = input.dataset.key === "role" ? input.value : number(input);
+            });
+            return item;
+          })
+        };
+      }
+
+      function showToast(message) {
+        const toast = document.getElementById("toast");
+        toast.textContent = message;
+        toast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove("show"), 2200);
+      }
+
+      function calculate() {
+        let sales = 0;
+        let staffingCosts = 0;
+        let personDays = 0;
+        rows.querySelectorAll("tr").forEach((tr) => {
+          const values = {};
+          tr.querySelectorAll("[data-key]").forEach((input) => { values[input.dataset.key] = input.dataset.key === "role" ? input.value : number(input); });
+          const units = values.people * values.days;
+          const lineSales = units * values.bill;
+          const lineCost = units * (values.wage + values.travel);
+          sales += lineSales;
+          staffingCosts += lineCost;
+          personDays += units;
+          tr.querySelector('[data-output="sales"]').textContent = yen.format(lineSales);
+          tr.querySelector('[data-output="cost"]').textContent = yen.format(lineCost);
+        });
+        const costs = staffingCosts + number(document.getElementById("otherCost"));
+        const profit = sales - costs;
+        const margin = sales > 0 ? profit / sales * 100 : 0;
+        document.getElementById("salesTotal").textContent = yen.format(sales);
+        document.getElementById("costTotal").textContent = yen.format(costs);
+        document.getElementById("profitTotal").textContent = yen.format(profit);
+        document.getElementById("marginRate").textContent = `${margin.toFixed(1)}%`;
+        document.getElementById("personDays").textContent = `延べ人員 ${personDays.toLocaleString("ja-JP")}人日`;
+        document.getElementById("profitCard").classList.toggle("negative", profit < 0);
+        updateEventDays();
+      }
+
+      function updateEventDays() {
+        const start = document.getElementById("startDate").value;
+        const end = document.getElementById("endDate").value;
+        const output = document.getElementById("eventDays");
+        if (!start || !end) { output.textContent = "日付を選ぶと表示します"; return; }
+        const startTime = Date.parse(`${start}T00:00:00`);
+        const endTime = Date.parse(`${end}T00:00:00`);
+        const days = Math.round((endTime - startTime) / 86400000) + 1;
+        output.textContent = days > 0 ? `${days}日間` : "終了日は開始日以降にしてください";
+      }
+
+      function calculateAndSave() {
+        calculate();
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(collect()));
+          document.getElementById("saveState").textContent = "保存済み · この端末のブラウザー内";
+        } catch (error) {
+          document.getElementById("saveState").textContent = "保存できませんでした（ブラウザー設定をご確認ください）";
+        }
+      }
+
+      function load(data) {
+        document.getElementById("eventName").value = data.eventName ?? "";
+        document.getElementById("startDate").value = data.startDate ?? "";
+        document.getElementById("endDate").value = data.endDate ?? "";
+        document.getElementById("otherCost").value = data.otherCost ?? 0;
+        rows.replaceChildren();
+        (data.roles ?? []).forEach(makeRow);
+        calculate();
+      }
+
+      function downloadCsv() {
+        const data = collect();
+        const quote = (value) => `"${String(value ?? "").replaceAll('"', '""')}"`;
+        const csvRows = [["イベント", data.eventName], ["開始日", data.startDate], ["終了日", data.endDate], [], ["役割", "人数/日", "稼働日数", "人日", "請求単価", "人件費", "交通費", "売上", "人員経費"]];
+        data.roles.forEach((item) => {
+          const units = item.people * item.days;
+          csvRows.push([item.role, item.people, item.days, units, item.bill, item.wage, item.travel, units * item.bill, units * (item.wage + item.travel)]);
+        });
+        csvRows.push([], ["その他経費", data.otherCost]);
+        const totals = calculateTotals(data);
+        csvRows.push(["売上見込み", totals.sales], ["経費見込み", totals.costs], ["粗利見込み", totals.profit], ["粗利率", `${totals.margin.toFixed(1)}%`]);
+        const csv = "\uFEFF" + csvRows.map((line) => line.map(quote).join(",")).join("\r\n");
+        const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `${safeFilename(data.eventName || "event-margin")}.csv`;
+        link.click();
+        URL.revokeObjectURL(url);
+        showToast("CSVを書き出しました");
+      }
+
+      function calculateTotals(data) {
+        const sales = data.roles.reduce((sum, item) => sum + item.people * item.days * item.bill, 0);
+        const costs = data.roles.reduce((sum, item) => sum + item.people * item.days * (item.wage + item.travel), 0) + data.otherCost;
+        const profit = sales - costs;
+        return { sales, costs, profit, margin: sales ? profit / sales * 100 : 0 };
+      }
+
+      function safeFilename(name) {
+        return name.trim().replace(/[\\/:*?"<>|]/g, "_").slice(0, 60) || "event-margin";
+      }
+
+      document.getElementById("addRow").addEventListener("click", () => { makeRow({ days: 2 }); calculateAndSave(); });
+      document.getElementById("printBtn").addEventListener("click", () => window.print());
+      document.getElementById("csvBtn").addEventListener("click", downloadCsv);
+      document.getElementById("sampleBtn").addEventListener("click", () => {
+        if (window.confirm("現在の入力をサンプル内容に置き換えます。よろしいですか？")) {
+          load(sample);
+          calculateAndSave();
+          showToast("サンプルに戻しました");
+        }
+      });
+      fields.forEach((id) => document.getElementById(id).addEventListener("input", calculateAndSave));
+
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        load(saved ? JSON.parse(saved) : sample);
+      } catch (error) {
+        load(sample);
+        document.getElementById("saveState").textContent = "保存データを読み込めませんでした";
+      }
+      calculateAndSave();
+    })();
+  </script>
+</body>
+</html>
